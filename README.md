@@ -1,0 +1,142 @@
+# homelab
+
+**English** · [Français](README.fr.md)
+
+A recycled laptop turned into a small, always-on home server. It hosts my personal web app, a Matrix chat server with a messaging bridge, and a motion-detection camera. Every service runs in Docker with strict resource limits and is reachable **only through Tailscale**: no port is open to the Internet.
+
+This repository is a public showcase. It contains the sanitized configuration of the camera stack and of the host's reliability settings. Hostnames, network names, user names and secrets are replaced with generic examples.
+
+## The machine
+
+| | |
+|---|---|
+| Hardware | recycled laptop: Intel Core i5-7200U (2 cores / 4 threads), **4 GB RAM**, 500 GB disk |
+| OS | Ubuntu Server 26.04 LTS, headless (lid closed or open, screen backlight off) |
+| Runtime | Docker 29 + Compose, one Compose project per service group |
+| Network | Tailscale (WireGuard mesh) + `tailscale serve` for HTTPS |
+| Typical load | load average ≈ 0.1, ~1.1 GB RAM used out of 3.2 GB usable |
+
+## Services
+
+| Service | What it does | Stack |
+|---|---|---|
+| **Personal web app** | Study planner PWA that aggregates several sources into one schedule ([source code](https://github.com/faressjebali/tandhim)) | Next.js, SQLite, background worker |
+| **Matrix server** | Self-hosted chat homeserver, plus a bridge to a messaging service | tuwunel (Rust Matrix homeserver), mautrix bridge |
+| **Motion-detection camera** | Live view, motion alerts as push notifications, short clips with audio | motionEye, custom Python PWA, ffmpeg |
+
+### Architecture
+
+```mermaid
+flowchart LR
+  phone["📱 Phone / laptop<br/>(Tailscale client)"]
+  subgraph ts["Tailscale tailnet (private, WireGuard)"]
+    direction LR
+    serve["tailscale serve<br/>HTTPS, tailnet-only"]
+  end
+  phone -- "https://server.tailnet-name.ts.net" --> serve
+
+  subgraph host["Ubuntu Server laptop (4 GB RAM)"]
+    direction TB
+    subgraph app["Web app project"]
+      web["web :3000"]
+      worker["worker<br/>(jobs, daily DB backup)"]
+      db[("SQLite")]
+      web --- db
+      worker --- db
+    end
+    subgraph chat["Matrix project"]
+      matrix["Matrix homeserver :8008"]
+      bridge["messaging bridge"]
+      bridge --- matrix
+    end
+    subgraph cam["Camera project"]
+      motioneye["motionEye / motion<br/>(webcam, detection)"]
+      control["control<br/>(PWA, arm/disarm, Web Push)"]
+      audio["audio<br/>(mic → RAM buffer)"]
+      janitor["janitor<br/>(7 days / 10 GB)"]
+      media[("clips + photos")]
+      motioneye --> media
+      audio -. "audio track" .-> media
+      motioneye -- "motion event" --> control
+      janitor --> media
+      control --- media
+    end
+    wd["hardware watchdog<br/>+ kernel panic reboot"]
+  end
+
+  serve -- ":443" --> web
+  serve -- ":8448" --> matrix
+  serve -- ":8445" --> control
+  serve -- ":8443" --> motioneye
+  control -- "encrypted Web Push" --> push["Apple / browser<br/>push service"]
+  push --> phone
+```
+
+All published container ports are bound to `127.0.0.1`. The only way in is `tailscale serve`, which terminates HTTPS with a valid certificate for the machine's tailnet name and forwards to localhost.
+
+## Private access with Tailscale (why no port forwarding)
+
+- **No attack surface on the Internet.** Nothing listens on the public IP, so there is nothing to scan, brute-force or exploit. Only devices signed in to my tailnet can even open a TCP connection.
+- **Works behind any network.** Home connections are often behind CGNAT or a router I can't configure. Tailscale traverses NAT, so there is no router configuration and no dynamic DNS to maintain.
+- **Real HTTPS without exposing anything.** `tailscale serve` provides certificates for `*.ts.net` names, which mobile browsers and PWAs need (service workers, push notifications).
+- **Identity-based access.** Access follows my Tailscale devices, and every app still has its own login on top.
+
+Trade-off: a device must have Tailscale running to open the apps. Push notifications are the exception: they go through the platform's push service and arrive without it. They carry only an end-to-end encrypted payload.
+
+## Resource limits
+
+Everything shares 4 GB of RAM, so every container has a hard memory cap (`mem_limit` = `memswap_limit`: no swapping past the limit). The camera, the most CPU-hungry and least important service, also gets CPU caps and a low `cpu_shares` weight, so the web app always wins under contention.
+
+| Service | Memory limit | CPU limit | Measured RAM (idle) |
+|---|---|---|---|
+| web app – web | 512 MB | – | ~120 MB |
+| web app – worker | 384 MB | – | ~170 MB |
+| Matrix homeserver | 512 MB | – | ~180 MB |
+| messaging bridge | 384 MB | – | ~70 MB |
+| camera – motionEye | 400 MB | 1.0 CPU, low weight | ~135 MB (≈ 6 % of one core) |
+| camera – control (PWA) | 96 MB | 0.25 CPU | ~20 MB |
+| camera – audio | 64 MB | 0.25 CPU | ~1 MB |
+| camera – janitor | 32 MB | 0.1 CPU | ~2 MB |
+
+Container logs of the web app and camera are capped too (`json-file`, 5–10 MB × 2–3 files).
+
+## Reliability
+
+- **Never sleeps.** Sleep and hibernate targets are masked, and closing the lid is ignored ([`lid-ignore.conf`](host/etc/systemd/logind.conf.d/lid-ignore.conf)). The screen backlight is switched off at boot by a small systemd unit ([`backlight-off.service`](host/etc/systemd/system/backlight-off.service)).
+- **Hardware watchdog.** The chipset's Intel TCO watchdog is loaded explicitly, because Ubuntu blacklists watchdog drivers by default ([`watchdog.conf`](host/etc/modules-load.d/watchdog.conf)). systemd pets it every few seconds; if the system freezes for 30 s, the hardware resets the machine ([`system.conf.d/watchdog.conf`](host/etc/systemd/system.conf.d/watchdog.conf)).
+- **Reboot after a kernel crash.** Panics, oopses, soft and hard lockups trigger an automatic reboot after 10 s ([`90-anti-hang.conf`](host/etc/sysctl.d/90-anti-hang.conf)).
+- **Everything comes back on its own.** All containers use `restart: unless-stopped`, and the main ones have health checks. `tailscale serve` is persistent, and the camera's armed/disarmed state is stored on disk. A full reboot was tested: every service came back without intervention.
+- **Power cuts.** The laptop battery acts as a small built-in UPS for short outages. After a complete power loss the machine has to be switched on by hand, because it has no "power on after AC loss" setting configured.
+- **Verified backups (web app).** The worker takes a hot SQLite backup every night (backup API, WAL-safe), keeps 14 days, and **verifies each backup** with an integrity check right after writing it. A script copies the backups off the server to another machine. The restore script first runs a dry run that checks the backup and compares it with the live database, and only replaces the database when explicitly confirmed. It keeps a copy of the current database first.
+- **Not backed up (by design or yet).** Camera recordings are disposable (7 days, 10 GB cap). The Matrix server's data isn't backed up yet; it's next on the list.
+
+## The camera stack
+
+Files: [`camera/`](camera/), host settings: [`host/etc/`](host/etc/).
+
+- **motionEye 0.44** (the `motion` daemon) captures 720p MJPEG at 4 fps from the built-in webcam.
+  - Detection triggers when 0.4 % of the frame changes for 2 consecutive frames, with automatic noise tuning, despeckle and a light-switch filter.
+  - Recording is continuous for the whole event (10 s post-capture), so clips follow real time.
+  - The configuration is generated by calling motionEye's own Python API ([`configure_camera.py`](camera/setup/configure_camera.py)) instead of hand-writing its config files.
+- **control** ([`app.py`](camera/control/app.py)) is a small Python server (standard library + `cryptography`) behind a PWA installed on the phone's home screen. It provides:
+  - live view (MJPEG proxy), snapshot, and an arm/disarm switch that pauses motion detection through motion's web-control API;
+  - a list of events, playable with HTTP `Range` support (needed for video on iOS), and multi-select delete;
+  - login with a signed session cookie, CSRF checks and path-traversal protection;
+  - **Web Push implemented from the RFCs** (RFC 8291 message encryption, RFC 8292 VAPID), so no third-party notification service is needed and the push provider only sees ciphertext.
+- **audio** ([`audio.sh`](camera/scripts/audio.sh)) records the microphone with ffmpeg into 5-second AAC segments in a RAM-only tmpfs buffer (15 min). When a clip ends, [`addaudio.sh`](camera/scripts/addaudio.sh) muxes the matching audio into the MP4 without re-encoding the video. The microphone is off whenever the camera is disarmed.
+- **janitor** ([`janitor.sh`](camera/scripts/janitor.sh)) enforces 7-day retention and a 10 GB cap, oldest first.
+
+Setup: `bash camera/bootstrap.sh` (no root: secrets, image build, camera config), then `sudo bash camera/root-setup.sh` (backlight, `tailscale serve`, watchdog). Secrets live in `.env` (mode 600, git-ignored); see [`.env.example`](camera/.env.example).
+
+## What I learned
+
+- **Shared network namespaces are fragile.** I first ran the PWA with `network_mode: service:motioneye` to reach motion's localhost API. Restarting motionEye silently left the PWA without a network. I moved it to the normal Compose network and made motion's API listen on the internal network only, never published.
+- **Read the tool's defaults.** motionEye only writes some motion options with `setdefault`, so changing its main config didn't change motion's behaviour until I forced the value. Lesson: always verify the effective configuration, not the one you wrote.
+- **Motion detection compresses time.** By default motion only writes frames that contain motion, so a 20-second event became a 4-second clip and the audio drifted. Recording the full event (post-capture = event gap) made clips real-time and the audio sync trivial.
+- **Thresholds depend on geometry.** A person far away covers about 1 % of the frame. A 2 % threshold only fired when someone came close, so I tuned it from what the camera actually sees.
+- **PID 1 ignores signals.** A shell script as a container's main process ignored `SIGTERM`, so `docker stop` waited for the kill timeout. An explicit `trap` and `sleep & wait` fixed it.
+- **iOS PWAs have their own rules.** Push only works once the app is installed to the home screen. HTTP Basic auth is unreliable in standalone mode, so I used a cookie login. Safari doesn't refire `onload` on a reused MJPEG `<img>`, and video needs `Range` requests.
+- **Strict CPU limits change performance assumptions.** Drawing PWA icons pixel by pixel at startup took minutes under a 0.1-CPU cap. Generating them lazily and caching them on disk fixed it.
+- **Ubuntu blacklists watchdog drivers.** The hardware watchdog was there all along, but it had to be loaded explicitly.
+- **`set -euo pipefail` cuts both ways.** `systemctl is-enabled` returns non-zero for masked units, which aborted my setup script halfway. Every pipeline that may legitimately "fail" needs `|| true`.
+- **Keep secrets and personal data out of git from day one.** `.env` files, a `.gitignore` written before the first commit, and a scan (gitleaks plus custom patterns) before anything is published.

@@ -1,0 +1,12 @@
+[Unit]
+Description=Eteint le retroeclairage de l'ecran (portable serveur camera)
+After=multi-user.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/sh -c 'for b in /sys/class/backlight/*; do echo 0 > $b/brightness; [ -e $b/bl_power ] && echo 4 > $b/bl_power; done; setterm --blank force --term linux </dev/tty1 >/dev/tty1 2>/dev/null || true'
+ExecStop=/bin/sh -c 'for b in /sys/class/backlight/*; do [ -e $b/bl_power ] && echo 0 > $b/bl_power; cat $b/max_brightness > $b/brightness; done'
+
+[Install]
+WantedBy=multi-user.target

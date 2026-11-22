@@ -1,0 +1,417 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b0f17">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Caméra">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<title>Caméra</title>
+<style>
+:root{
+  --bg:#0b0f17;--card:#141a26;--card2:#1b2332;--line:#243047;--text:#e8edf5;--mute:#8a96ab;
+  --accent:#60a5fa;--red:#ef4444;--red-bg:#3a1418;--green:#22c55e;--green-bg:#0f2a1a;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--text);font:16px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif}
+body{padding:calc(env(safe-area-inset-top) + 12px) 16px calc(env(safe-area-inset-bottom) + 24px);max-width:720px;margin:0 auto}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
+h1{font-size:1.35rem;margin:0;font-weight:700;letter-spacing:-.01em}
+.pill{display:inline-flex;align-items:center;gap:7px;font-size:.82rem;font-weight:600;padding:6px 11px;border-radius:999px;background:var(--card);color:var(--mute);white-space:nowrap}
+.pill i{width:8px;height:8px;border-radius:50%;background:var(--mute)}
+.pill.on{background:var(--red-bg);color:#fca5a5}.pill.on i{background:var(--red);box-shadow:0 0 0 0 var(--red);animation:pulse 2s infinite}
+.pill.off{background:var(--green-bg);color:#86efac}.pill.off i{background:var(--green)}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(239,68,68,.6)}70%{box-shadow:0 0 0 8px rgba(239,68,68,0)}100%{box-shadow:0 0 0 0 rgba(239,68,68,0)}}
+
+.live{position:relative;aspect-ratio:16/9;background:#000;border-radius:16px;overflow:hidden;border:1px solid var(--line)}
+.live img{width:100%;height:100%;object-fit:contain;display:block}
+.live .msg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--mute);font-size:.95rem;text-align:center;padding:16px}
+.live .tag{position:absolute;left:10px;top:10px;font-size:.72rem;font-weight:700;letter-spacing:.06em;padding:4px 8px;border-radius:6px;background:rgba(0,0,0,.55);color:#fff;display:flex;gap:6px;align-items:center}
+.live .tag i{width:7px;height:7px;border-radius:50%;background:var(--red)}
+.live .tools{position:absolute;right:8px;bottom:8px;display:flex;gap:8px}
+.icon-btn{border:0;background:rgba(0,0,0,.55);color:#fff;width:40px;height:40px;border-radius:10px;display:grid;place-items:center;font-size:18px}
+.icon-btn svg{width:20px;height:20px}
+
+.arm{margin:16px 0 8px;width:100%;border:0;border-radius:16px;padding:20px 16px;font:inherit;font-size:1.15rem;font-weight:700;color:#fff;display:flex;align-items:center;justify-content:center;gap:10px;transition:transform .08s,opacity .2s}
+.arm:active{transform:scale(.98)}
+.arm.to-off{background:linear-gradient(180deg,#16a34a,#15803d)}
+.arm.to-on{background:linear-gradient(180deg,#dc2626,#b91c1c)}
+.arm[disabled]{opacity:.6}
+.hint{color:var(--mute);font-size:.85rem;text-align:center;margin:0 0 22px}
+
+.banner{display:none;background:var(--card2);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:14px}
+.banner.on{display:block}
+.banner p{margin:0 0 10px}
+.banner .row{display:flex;gap:10px}
+.banner button{flex:1;border:0;border-radius:10px;padding:12px;font:inherit;font-weight:600}
+.b-green{background:var(--green);color:#04210f}.b-mute{background:var(--card);color:var(--text)}
+
+h2{font-size:1.05rem;margin:0;font-weight:700}
+.sec{display:flex;align-items:center;justify-content:space-between;margin:6px 0 10px}
+.link{background:none;border:0;color:var(--accent);font:inherit;font-size:.92rem;padding:6px 0}
+.events{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+@media (min-width:560px){.events{grid-template-columns:repeat(3,1fr)}}
+.ev{background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden;padding:0;text-align:left;color:inherit;font:inherit}
+.ev .th{aspect-ratio:16/9;background:#000 center/cover no-repeat;position:relative}
+.ev .th .play{position:absolute;right:6px;bottom:6px;background:rgba(0,0,0,.6);color:#fff;font-size:.7rem;font-weight:700;padding:3px 6px;border-radius:6px}
+.ev .meta{padding:8px 10px}
+.ev .t{font-weight:600;font-size:.95rem}
+.ev .d{color:var(--mute);font-size:.78rem}
+.day{grid-column:1/-1;color:var(--mute);font-size:.8rem;font-weight:600;text-transform:uppercase;letter-spacing:.05em;margin:8px 0 0}
+.empty{grid-column:1/-1;color:var(--mute);text-align:center;padding:28px 8px;background:var(--card);border-radius:12px}
+
+.viewer{position:fixed;inset:0;background:rgba(0,0,0,.94);display:none;flex-direction:column;z-index:10;padding:calc(env(safe-area-inset-top) + 8px) 0 calc(env(safe-area-inset-bottom) + 8px)}
+.viewer.on{display:flex}
+.viewer .bar{display:flex;align-items:center;justify-content:space-between;padding:4px 12px 8px;color:#fff}
+.viewer .bar span{font-weight:600}
+.viewer .body{flex:1;display:flex;align-items:center;justify-content:center;min-height:0}
+.viewer video,.viewer img{max-width:100%;max-height:100%;display:block}
+.viewer .acts{display:flex;gap:10px;justify-content:center;padding:10px}
+.viewer .acts a,.viewer .acts button{color:#fff;background:#1f2937;border:0;border-radius:10px;padding:10px 14px;font:inherit;font-size:.92rem;text-decoration:none}
+
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin:0 0 22px}
+.card .row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.card b{display:block}
+.card .d{color:var(--mute);font-size:.85rem;margin-top:2px}
+.btn{border:0;border-radius:10px;padding:10px 14px;font:inherit;font-weight:600;font-size:.92rem;white-space:nowrap}
+.btn.blue{background:var(--accent);color:#06101f}.btn.grey{background:var(--card2);color:var(--text)}
+.alert{display:none;background:var(--red-bg);border:1px solid #5b1d24;border-radius:14px;padding:12px;margin-bottom:14px}
+.alert.on{display:block}
+.alert img{width:100%;border-radius:10px;display:block;margin:8px 0 10px;background:#000}
+.alert .row{display:flex;gap:10px}
+.alert .row button{flex:1}
+.sec .acts{display:flex;gap:18px}
+.ev{position:relative}
+.ev .ck{display:none;position:absolute;left:8px;top:8px;width:26px;height:26px;border-radius:50%;border:2px solid #fff;background:rgba(0,0,0,.35);z-index:1}
+.selecting .ev .ck{display:block}
+.ev.sel{outline:3px solid var(--accent);outline-offset:-3px}
+.ev.sel .ck{background:var(--accent);border-color:var(--accent)}
+.ev.sel .ck::after{content:'✓';color:#06101f;font-weight:800;font-size:14px;display:grid;place-items:center;height:100%}
+.selbar{position:fixed;left:0;right:0;bottom:0;padding:12px 16px calc(12px + env(safe-area-inset-bottom));background:rgba(11,15,23,.97);border-top:1px solid var(--line);display:none;gap:10px;z-index:5}
+.selbar.on{display:flex}
+.selbar button{flex:1;padding:14px}
+.btn.red{background:var(--red);color:#fff}
+.btn[disabled]{opacity:.45}
+footer{margin-top:26px;display:flex;justify-content:space-between;align-items:center;color:var(--mute);font-size:.8rem}
+footer form{margin:0}
+footer button,footer a{background:none;border:0;color:var(--mute);font:inherit;text-decoration:underline;padding:4px 0}
+.install{display:none;background:var(--card2);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:0 0 14px;font-size:.9rem;color:var(--mute)}
+.install.on{display:block}
+.install b{color:var(--text)}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Caméra</h1>
+  <span class="pill" id="pill"><i></i><span id="pillTxt">…</span></span>
+</header>
+
+<div class="install" id="install">
+  Pour l'installer : touche <b>Partager</b> ⬆︎ puis <b>« Sur l'écran d'accueil »</b>.
+</div>
+
+<div class="alert" id="alertBox">
+  <b id="alertTitle">Alerte</b>
+  <img id="alertImg" alt="Photo au moment de l'alerte">
+  <div class="row">
+    <button class="btn grey" id="alertOk">OK</button>
+    <button class="btn blue" id="alertDisarm">Désarmer</button>
+  </div>
+</div>
+
+<div class="banner" id="disarmAsk">
+  <p>Désarmer la caméra maintenant ?</p>
+  <div class="row">
+    <button class="b-green" id="disarmYes">Oui, désarmer</button>
+    <button class="b-mute" id="disarmNo">Non</button>
+  </div>
+</div>
+
+<div class="live" id="live">
+  <img id="stream" alt="Vue en direct">
+  <div class="msg" id="liveMsg">Connexion à la caméra…</div>
+  <div class="tag" id="liveTag" hidden><i></i>EN DIRECT</div>
+  <div class="tools">
+    <button class="icon-btn" id="snapBtn" aria-label="Photo instantanée" title="Photo instantanée">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
+    </button>
+    <button class="icon-btn" id="fsBtn" aria-label="Plein écran" title="Plein écran">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+    </button>
+  </div>
+</div>
+
+<button class="arm" id="armBtn" disabled>…</button>
+<p class="hint" id="hint"> </p>
+
+<div class="card" id="pushCard" hidden>
+  <div class="row">
+    <div><b>Alertes inactives sur cet appareil</b><div class="d" id="pushTxt"></div></div>
+    <button class="btn blue" id="pushBtn" hidden>Activer</button>
+  </div>
+</div>
+
+<div class="sec">
+  <h2>Derniers mouvements</h2>
+  <div class="acts"><button class="link" id="selBtn">Sélectionner</button><button class="link" id="refresh">Actualiser</button></div>
+</div>
+<div class="events" id="events"><div class="empty">Chargement…</div></div>
+
+<div class="selbar" id="selBar">
+  <button class="btn grey" id="selAll">Tout sélectionner</button>
+  <button class="btn red" id="selDel" disabled>Supprimer</button>
+</div>
+
+<footer>
+  <span>Enregistrements gardés 7 jours</span>
+  <form method="post" action="/logout"><button type="submit">Se déconnecter</button></form>
+</footer>
+
+<div class="viewer" id="viewer" role="dialog" aria-modal="true">
+  <div class="bar"><span id="vTitle"></span><button class="icon-btn" id="vClose" aria-label="Fermer">✕</button></div>
+  <div class="body" id="vBody"></div>
+  <div class="acts" id="vActs"></div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+let armed = null;
+
+async function api(path, opts = {}) {
+  const r = await fetch(path, { credentials: 'same-origin', ...opts,
+    headers: { 'X-Requested-With': 'cam', ...(opts.headers || {}) } });
+  if (r.status === 401) { location.href = '/login'; throw new Error('auth'); }
+  if (!r.ok) throw new Error(r.status);
+  return r.json();
+}
+
+// ---------- état armé / désarmé
+function renderState() {
+  const pill = $('pill'), btn = $('armBtn');
+  pill.className = 'pill ' + (armed ? 'on' : 'off');
+  $('pillTxt').textContent = armed ? 'Armée' : 'Désarmée';
+  btn.disabled = false;
+  btn.className = 'arm ' + (armed ? 'to-off' : 'to-on');
+  btn.textContent = armed ? 'Désarmer — je suis là' : 'Armer — je pars';
+  $('hint').textContent = armed
+    ? 'Alertes actives : chaque mouvement est enregistré et notifié.'
+    : 'Vue en direct seulement : rien n’est enregistré ni notifié.';
+}
+async function loadState() {
+  try { armed = (await api('/api/state')).armed; renderState(); } catch (e) {}
+}
+async function setArmed(v) {
+  $('armBtn').disabled = true;
+  try {
+    armed = (await api('/api/state', { method: 'POST',
+      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ armed: v }) })).armed;
+    if (navigator.vibrate) navigator.vibrate(30);
+  } catch (e) { alert('Impossible de changer l’état. Tailscale est-il connecté ?'); }
+  renderState();
+}
+$('armBtn').onclick = () => setArmed(!armed);
+
+// lien « Désarmer » depuis une notification : demande confirmation
+if (new URLSearchParams(location.search).has('disarm')) $('disarmAsk').classList.add('on');
+$('disarmYes').onclick = () => { setArmed(false); closeAsk(); };
+$('disarmNo').onclick = closeAsk;
+function closeAsk() { $('disarmAsk').classList.remove('on'); history.replaceState(null, '', '/'); }
+
+// ---------- vue en direct (coupée quand l'appli est en arrière-plan)
+let retry = 0, retryTimer = null;
+function startStream() {
+  // nouvel élément <img> à chaque connexion : iOS ne redéclenche pas onload sur un flux MJPEG
+  clearTimeout(retryTimer);
+  $('liveMsg').hidden = false; $('liveMsg').textContent = 'Connexion à la caméra…'; $('liveTag').hidden = true;
+  const old = $('stream'), img = old.cloneNode(false);
+  img.removeAttribute('src'); img.onload = onStreamLoad; img.onerror = onStreamError;
+  old.replaceWith(img);
+  img.src = '/stream?t=' + Date.now();
+}
+function stopStream() { clearTimeout(retryTimer); $('stream').removeAttribute('src'); $('stream').src = ''; $('liveTag').hidden = true; }
+function onStreamLoad() { retry = 0; $('liveMsg').hidden = true; $('liveTag').hidden = false; }
+function onStreamError() {
+  if (document.hidden || !$('stream').getAttribute('src')) return;
+  $('liveTag').hidden = true; $('liveMsg').hidden = false;
+  $('liveMsg').textContent = 'Caméra injoignable — nouvelle tentative…';
+  retryTimer = setTimeout(startStream, Math.min(30000, 2000 * 2 ** retry++));
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) stopStream(); else { startStream(); loadState(); if (!selecting) loadEvents(); }
+});
+
+$('fsBtn').onclick = () => openViewer('En direct', `<img src="/stream?t=${Date.now()}" alt="">`, '');
+$('snapBtn').onclick = () => {
+  const t = new Date();
+  openViewer('Photo ' + t.toLocaleTimeString('fr-FR'),
+    `<img src="/snapshot?t=${t.getTime()}" alt="">`,
+    `<a href="/snapshot?t=${t.getTime()}" download="camera-${t.toISOString().slice(0,19).replace(/:/g,'-')}.jpg">Enregistrer</a>`);
+};
+
+// ---------- événements
+const fmtTime = t => new Date(t).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+function dayLabel(t) {
+  const d = new Date(t), today = new Date(); today.setHours(0,0,0,0);
+  const diff = Math.round((today - new Date(d).setHours(0,0,0,0)) / 86400000);
+  if (diff === 0) return 'Aujourd’hui';
+  if (diff === 1) return 'Hier';
+  return d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+}
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let events = [];
+async function loadEvents() {
+  try { events = await api('/api/events'); } catch (e) { return; }
+  const box = $('events');
+  if (!events.length) { box.innerHTML = '<div class="empty">Aucun mouvement enregistré ces 7 derniers jours.</div>'; return; }
+  let html = '', lastDay = '';
+  events.forEach((e, i) => {
+    const dl = dayLabel(e.t);
+    if (dl !== lastDay) { html += `<div class="day">${esc(dl)}</div>`; lastDay = dl; }
+    const bg = e.photo ? `background-image:url('/media/${encodeURI(e.photo)}')` : '';
+    html += `<button class="ev${selected.has(keyOf(e)) ? ' sel' : ''}" data-i="${i}"><span class="ck"></span><div class="th" style="${bg}">${e.video ? '<span class="play">▶ VIDÉO</span>' : ''}</div>
+      <div class="meta"><div class="t">${fmtTime(e.t)}</div><div class="d">${e.video ? 'Vidéo + photo' : 'Photo'}</div></div></button>`;
+  });
+  box.innerHTML = html;
+}
+$('events').onclick = ev => {
+  const b = ev.target.closest('.ev'); if (!b) return;
+  const e = events[+b.dataset.i];
+  if (selecting) { const k = keyOf(e); selected.has(k) ? selected.delete(k) : selected.add(k); return updSel(); }
+  const title = dayLabel(e.t) + ' · ' + fmtTime(e.t);
+  let body, acts = '';
+  if (e.video) {
+    body = `<video src="/media/${encodeURI(e.video)}" ${e.photo ? `poster="/media/${encodeURI(e.photo)}"` : ''} controls playsinline preload="metadata"></video>`;
+    acts += `<a href="/media/${encodeURI(e.video)}" download>Enregistrer la vidéo</a>`;
+  } else body = `<img src="/media/${encodeURI(e.photo)}" alt="">`;
+  if (e.photo) acts += `<a href="/media/${encodeURI(e.photo)}" download>Enregistrer la photo</a>`;
+  openViewer(title, body, acts);
+  const v = $('vBody').querySelector('video');
+  if (v) v.play().catch(() => {});   // lancé par un appui : le son est autorisé
+};
+$('refresh').onclick = () => { loadEvents(); loadState(); };
+
+// ---------- sélection et suppression
+let selecting = false;
+const selected = new Set();
+function keyOf(e) { return e.video || e.photo; }
+function updSel() {
+  const n = selected.size, all = events.length > 0 && n === events.length;
+  $('selDel').disabled = !n;
+  $('selDel').textContent = n ? `Supprimer (${n})` : 'Supprimer';
+  $('selAll').textContent = all ? 'Tout désélectionner' : 'Tout sélectionner';
+  document.querySelectorAll('.ev').forEach(b => b.classList.toggle('sel', selected.has(keyOf(events[+b.dataset.i]))));
+}
+function setSelecting(v) {
+  selecting = v; selected.clear();
+  $('events').classList.toggle('selecting', v);
+  $('selBar').classList.toggle('on', v);
+  $('selBtn').textContent = v ? 'Annuler' : 'Sélectionner';
+  document.body.style.paddingBottom = v ? '110px' : '';
+  updSel();
+}
+$('selBtn').onclick = () => setSelecting(!selecting);
+$('selAll').onclick = () => {
+  if (selected.size === events.length) selected.clear(); else events.forEach(e => selected.add(keyOf(e)));
+  updSel();
+};
+$('selDel').onclick = async () => {
+  const n = selected.size; if (!n) return;
+  const all = n === events.length;
+  if (!confirm(all ? 'Supprimer TOUS les enregistrements ? C\u2019est définitif.'
+                   : `Supprimer ${n} enregistrement${n > 1 ? 's' : ''} ? C\u2019est définitif.`)) return;
+  const files = [];
+  events.forEach(e => { if (selected.has(keyOf(e))) { if (e.video) files.push(e.video); if (e.photo) files.push(e.photo); } });
+  $('selDel').disabled = true; $('selDel').textContent = 'Suppression…';
+  try {
+    await api('/api/delete', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(all ? { all: true } : { files }) });
+  } catch (e) { alert('Suppression impossible.'); }
+  setSelecting(false); loadEvents();
+};
+
+// ---------- visionneuse
+function openViewer(title, body, acts) {
+  $('vTitle').textContent = title; $('vBody').innerHTML = body; $('vActs').innerHTML = acts;
+  $('viewer').classList.add('on');
+}
+$('vClose').onclick = () => { $('viewer').classList.remove('on'); $('vBody').innerHTML = ''; };
+
+// ---------- installation
+const standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
+if (!standalone && /iPhone|iPad/.test(navigator.userAgent)) $('install').classList.add('on');
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/sw.js').catch(() => {});
+  navigator.serviceWorker.addEventListener('message', m => { if (m.data && m.data.open) location.href = m.data.open; });
+}
+
+// ---------- alerte ouverte depuis une notification
+async function showAlert() {
+  const t = +new URLSearchParams(location.search).get('alerte');
+  if (!t) return;
+  let alerts = [];
+  try { alerts = await api('/api/alerts'); } catch (e) {}
+  const a = alerts.find(x => x.t === t);
+  $('alertTitle').textContent = 'Mouvement détecté · ' + dayLabel(t) + ' à ' + fmtTime(t);
+  if (a) { $('alertImg').src = a.photo; $('alertImg').hidden = false; } else $('alertImg').hidden = true;
+  $('alertBox').classList.add('on');
+}
+$('alertOk').onclick = () => { $('alertBox').classList.remove('on'); history.replaceState(null, '', '/'); };
+$('alertDisarm').onclick = () => { setArmed(false); $('alertOk').onclick(); };
+
+// ---------- notifications push
+const pushOK = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+function b64ToBytes(s) {
+  s = s.replace(/-/g, '+').replace(/_/g, '/'); s += '='.repeat((4 - s.length % 4) % 4);
+  return Uint8Array.from(atob(s), c => c.charCodeAt(0));
+}
+const devLabel = () => /iPhone/.test(navigator.userAgent) ? 'iPhone' : /iPad/.test(navigator.userAgent) ? 'iPad' : 'Navigateur';
+async function pushInit() {
+  // la carte n'apparaît que si les alertes NE sont PAS actives sur cet appareil
+  const card = $('pushCard'), txt = $('pushTxt'), btn = $('pushBtn');
+  btn.hidden = true;
+  if (!pushOK) {
+    card.hidden = false;
+    txt.textContent = standalone ? 'Non pris en charge sur cet appareil.'
+      : 'Ouvre l\u2019appli depuis son icône sur l\u2019écran d\u2019accueil pour recevoir les alertes.';
+    return;
+  }
+  const reg = await navigator.serviceWorker.ready;
+  const sub = await reg.pushManager.getSubscription();
+  if (sub && Notification.permission === 'granted') {
+    card.hidden = true;
+    // ré-enregistre l'abonnement à chaque ouverture (au cas où le serveur l'aurait perdu)
+    api('/api/push/subscribe', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ subscription: sub.toJSON(), label: devLabel() }) }).catch(() => {});
+    return;
+  }
+  card.hidden = false;
+  if (Notification.permission === 'denied') {
+    txt.textContent = 'Réactive-les dans Réglages iOS → Notifications → Caméra.';
+  } else {
+    txt.textContent = 'Tu ne recevras pas de notification de mouvement.';
+    btn.hidden = false;
+  }
+}
+$('pushBtn').onclick = async () => {
+  const perm = await Notification.requestPermission();   // doit être appelé directement par l'appui
+  if (perm !== 'granted') return pushInit();
+  try {
+    const { key } = await api('/api/push/key');
+    const reg = await navigator.serviceWorker.ready;
+    const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(key) });
+    await api('/api/push/subscribe', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ subscription: sub.toJSON(), label: devLabel() }) });
+  } catch (e) { alert('Activation impossible : ' + e.message); }
+  pushInit();
+};
+
+// ---------- démarrage
+loadState(); loadEvents(); startStream(); showAlert(); pushInit().catch(() => {});
+setInterval(() => { if (!document.hidden) { loadState(); if (!selecting) loadEvents(); } }, 30000);
+</script>
+</body>
+</html>

@@ -1,0 +1,5 @@
+.env
+motioneye/etc/
+media/
+state/
+__pycache__/

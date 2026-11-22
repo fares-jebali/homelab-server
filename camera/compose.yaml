@@ -1,0 +1,110 @@
+# Projet « camera » — caméra à détection de mouvement (webcam + micro du portable)
+# Lancement : docker compose up -d --build   (depuis ~/camera)
+# Les secrets sont dans .env (non commité, chmod 600).
+
+name: camera
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "5m", max-file: "2" }
+
+services:
+  motioneye:
+    image: ghcr.io/motioneye-project/motioneye:0.44.0
+    restart: unless-stopped
+    devices:
+      - /dev/video0:/dev/video0
+    environment:
+      TZ: ${TZ:-Etc/UTC}
+    volumes:
+      - ./motioneye/etc:/etc/motioneye
+      - ./media:/var/lib/motioneye
+      - ./scripts:/scripts:ro
+      - ./setup:/setup:ro
+      - ./.env:/config/camera.env:ro
+      - ./state:/state:ro
+      - audiobuf:/audio:ro      # tampon micro (RAM) pour ajouter le son aux vidéos
+    ports:
+      - "127.0.0.1:8765:8765"   # interface motionEye  -> tailscale serve :8443
+    mem_limit: 400m
+    memswap_limit: 400m
+    cpus: 1.0
+    cpu_shares: 256            # priorité basse face aux autres services en cas de contention
+    pids_limit: 200
+    logging: *logging
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8765/"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+
+  control:
+    # Appli PWA « Caméra » : direct, armé/désarmé, derniers mouvements
+    build: ./control
+    image: camera-control:local
+    restart: unless-stopped
+    depends_on: [motioneye]
+    ports:
+      - "127.0.0.1:8766:8766"   # -> tailscale serve :8445
+    environment:
+      TZ: ${TZ:-Etc/UTC}
+      MOTION_HOST: motioneye    # API motion :7999 et flux :8081, réseau interne uniquement
+    env_file: .env
+    volumes:
+      - ./control:/app:ro
+      - ./state:/state
+      - ./media:/media          # lecture + suppression depuis l'appli
+    command: ["python", "-I", "-u", "/app/app.py"]
+    mem_limit: 96m
+    memswap_limit: 96m
+    cpus: 0.25
+    cpu_shares: 128
+    pids_limit: 20
+    logging: *logging
+
+  audio:
+    # Micro -> tampon en RAM (15 min max). Coupé quand la caméra est désarmée.
+    build: ./audio
+    image: camera-audio:local
+    restart: unless-stopped
+    devices:
+      - /dev/snd:/dev/snd
+    environment:
+      TZ: ${TZ:-Etc/UTC}
+      MIC_CAPTURE: "75%"
+      MIC_BOOST: "1"
+    volumes:
+      - audiobuf:/audio
+      - ./state:/state:ro
+      - ./scripts/audio.sh:/audio.sh:ro
+    command: ["sh", "/audio.sh"]
+    mem_limit: 64m
+    memswap_limit: 64m
+    cpus: 0.25
+    cpu_shares: 128
+    pids_limit: 20
+    logging: *logging
+
+  janitor:
+    # Suppression des enregistrements > 7 jours + plafond d'espace disque
+    image: alpine:3.20
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ:-Etc/UTC}
+      RETENTION_DAYS: "7"
+      MAX_GB: "10"
+      INTERVAL_SECONDS: "3600"
+    volumes:
+      - ./media:/media
+      - ./scripts/janitor.sh:/janitor.sh:ro
+    command: ["sh", "/janitor.sh"]
+    mem_limit: 32m
+    memswap_limit: 32m
+    cpus: 0.1
+    cpu_shares: 64
+    pids_limit: 20
+    logging: *logging
+
+volumes:
+  audiobuf:
+    driver_opts: { type: tmpfs, device: tmpfs, o: "size=32m" }
