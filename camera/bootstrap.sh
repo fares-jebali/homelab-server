@@ -33,4 +33,8 @@ for i in $(seq 1 30); do nt motioneye test -f /etc/motioneye/motioneye.conf 2>/d
 nt motioneye sed -i 's/^motion_control_localhost true/motion_control_localhost false/' /etc/motioneye/motioneye.conf
 nt motioneye python3 /setup/configure_camera.py
 docker compose restart motioneye control
+
+# --- watchdog de motion : crontab de l'utilisateur, toutes les 5 min (remplace l'ancienne ligne)
+line="*/5 * * * * /bin/sh $PWD/scripts/watchdog.sh >/dev/null 2>&1"
+{ crontab -l 2>/dev/null | grep -v 'scripts/watchdog.sh'; echo "$line"; } | crontab -
 echo "Installation terminée. Partie root : sudo bash root-setup.sh"

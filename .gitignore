@@ -3,3 +3,5 @@ motioneye/etc/
 media/
 state/
 __pycache__/
+.watchdog*
+watchdog.log*
