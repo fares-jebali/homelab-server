@@ -102,6 +102,24 @@ Fichiers : [`camera/`](camera/), réglages de la machine : [`host/etc/`](host/et
 
 Installation : `bash camera/bootstrap.sh` (sans root : secrets, construction des images, configuration de la caméra), puis `sudo bash camera/root-setup.sh` (rétroéclairage, `tailscale serve`, watchdog). Les secrets sont dans `.env` (mode 600, ignoré par git) ; voir [`.env.example`](camera/.env.example).
 
+## Prévu : servir un modèle fine-tuné
+
+État : **conception seulement, rien n'est déployé.** Aucun chiffre de latence ou de débit ne sera donné avant d'avoir été mesuré sur cette machine.
+
+**Choix : llama.cpp (`llama-server`) plutôt que vLLM, sur cette machine.** Elle n'a pas de GPU dédié, seulement un Intel HD Graphics 620 (`lspci`), et aucun `/dev/nvidia*`. Le CPU gère AVX2 et FMA (`/proc/cpuinfo`), qu'exploitent les noyaux CPU de llama.cpp. Les atouts de vLLM (PagedAttention, batching continu pour de nombreux utilisateurs simultanés) ne servent que sur GPU : il n'aura de sens que si une machine avec GPU rejoint le tailnet. Les deux exposent une API compatible OpenAI, donc changer de moteur ne change rien pour les clients.
+
+**Sa place.** Il suit le même modèle que les autres services :
+
+- un projet Compose à part, `llm`, qu'on peut arrêter ou revenir en arrière sans toucher à l'appli web, à Matrix ni à la caméra ;
+- un port lié à `127.0.0.1`, publié sur le tailnet seulement par un nouveau port `tailscale serve` (les quatre existants ne bougent pas) ;
+- un plafond strict `mem_limit` = `memswap_limit`, inférieur aux 2133 Mio mesurés comme disponibles (voir [État mesuré](#état-mesuré)), donc en pratique un petit modèle quantifié en GGUF 4 bits ; un plafond `cpus` et le `cpu_shares` le plus bas, pour que l'appli web reste prioritaire ;
+- un healthcheck sur `/health`, des métriques Prometheus via `llama-server --metrics`, et le même type de watchdog cron que la caméra ;
+- le fichier du modèle monté en lecture seule, un fichier versionné par version.
+
+Le schéma (Mermaid) est dans la [version anglaise](README.md#planned-serving-a-fine-tuned-model).
+
+**Mise en production.** Entraîner et évaluer hors de la machine → copier un nouveau GGUF versionné avec sa somme de contrôle → le référencer dans le fichier Compose → `docker compose up -d` → test rapide avec des prompts fixes → revenir au fichier précédent en cas d'échec.
+
 ## Ce que j'ai appris
 
 - **Partager l'espace réseau d'un conteneur est fragile.** La PWA utilisait d'abord `network_mode: service:motioneye` pour joindre l'API de motion sur localhost. Au redémarrage de motionEye, elle perdait silencieusement le réseau. Je l'ai remise sur le réseau Compose normal, et j'ai fait écouter l'API de motion uniquement sur le réseau interne, jamais publiée.

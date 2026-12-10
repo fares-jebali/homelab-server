@@ -151,6 +151,45 @@ Files: [`camera/`](camera/), host settings: [`host/etc/`](host/etc/).
 
 Setup: `bash camera/bootstrap.sh` (no root: secrets, image build, camera config), then `sudo bash camera/root-setup.sh` (backlight, `tailscale serve`, watchdog). Secrets live in `.env` (mode 600, git-ignored); see [`.env.example`](camera/.env.example).
 
+## Planned: serving a fine-tuned model
+
+Status: **design only, nothing deployed yet.** No latency or throughput figure is given until it is measured on this machine.
+
+**Choice: llama.cpp (`llama-server`), not vLLM, on this host.** The host has no discrete GPU, only Intel HD Graphics 620 (`lspci`), and no `/dev/nvidia*`. The CPU supports AVX2 and FMA (`/proc/cpuinfo`), which llama.cpp's CPU kernels use. vLLM's strengths (PagedAttention, continuous batching for many concurrent users) pay off on a GPU, so it only makes sense if a GPU machine joins the tailnet later. Both expose an OpenAI-compatible API, so clients won't change if the backend does.
+
+**Where it fits.** It follows the same pattern as the other services:
+
+- its own Compose project `llm`, so it can be stopped or rolled back without touching the web app, Matrix or the camera;
+- port bound to `127.0.0.1`, published on the tailnet only by a new `tailscale serve` port (the four existing ones stay as they are);
+- hard `mem_limit` = `memswap_limit`, sized below the 2133 MiB measured as available (see [Measured state](#measured-state)), which in practice means a small model in a 4-bit GGUF quantization; `cpus` cap and the lowest `cpu_shares`, so the web app keeps priority;
+- health check on `/health`, Prometheus metrics from `llama-server --metrics`, and the same kind of cron watchdog as the camera;
+- the model file mounted read-only, one versioned file per release.
+
+```mermaid
+flowchart LR
+  subgraph train["Training (off this host, GPU)"]
+    ft["fine-tune (LoRA)"] --> merge["merge adapter"] --> gguf["convert to GGUF<br/>+ quantize"]
+    gguf --> eval["offline eval<br/>(fixed prompt set)"]
+  end
+  eval -- "versioned artifact<br/>+ sha256" --> models
+
+  subgraph host["Ubuntu Server laptop"]
+    direction TB
+    subgraph llm["llm project (planned)"]
+      models[("models/<br/>model-vN.gguf, read-only")]
+      server["llama-server<br/>OpenAI-compatible API<br/>/health · /metrics"]
+      models --> server
+    end
+    wd2["watchdog.sh<br/>(cron)"] -. "probe /health,<br/>restart" .-> server
+    smoke["smoke test<br/>(after each deploy)"] -. "fixed prompts" .-> server
+  end
+
+  serve["tailscale serve<br/>new tailnet-only port"] --> server
+  clients["tailnet clients<br/>(web app, scripts, phone)"] --> serve
+```
+
+**Release flow.** Train and evaluate off-host → copy a new versioned GGUF with its checksum → point the Compose file at it → `docker compose up -d` → smoke test with fixed prompts → roll back to the previous file if it fails.
+
 ## What I learned
 
 - **Shared network namespaces are fragile.** I first ran the PWA with `network_mode: service:motioneye` to reach motion's localhost API. Restarting motionEye silently left the PWA without a network. I moved it to the normal Compose network and made motion's API listen on the internal network only, never published.
