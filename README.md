@@ -14,7 +14,7 @@ This repository is a public showcase. It contains the sanitized configuration of
 | OS | Ubuntu Server 26.04 LTS, headless (lid closed or open, screen backlight off) |
 | Runtime | Docker 29 + Compose, one Compose project per service group |
 | Network | Tailscale (WireGuard mesh) + `tailscale serve` for HTTPS |
-| Typical load | load average ≈ 0.1, ~1.1 GB RAM used out of 3.2 GB usable |
+| Load (snapshot below) | load average 0.08 / 0.20 / 0.16, 1141 MiB RAM used out of 3275 MiB |
 
 ## Services
 
@@ -55,6 +55,9 @@ flowchart LR
       audio["audio<br/>(mic → RAM buffer)"]
       janitor["janitor<br/>(7 days / 10 GB)"]
       media[("clips + photos")]
+      cwd["watchdog.sh<br/>(user cron, every 5 min)"]
+      cwd -. "API probe + cgroup<br/>pids / memory" .-> motioneye
+      cwd -. "docker compose restart" .-> motioneye
       motioneye --> media
       audio -. "audio track" .-> media
       motioneye -- "motion event" --> control
@@ -87,18 +90,36 @@ Trade-off: a device must have Tailscale running to open the apps. Push notificat
 
 Everything shares 4 GB of RAM, so every container has a hard memory cap (`mem_limit` = `memswap_limit`: no swapping past the limit). The camera, the most CPU-hungry and least important service, also gets CPU caps and a low `cpu_shares` weight, so the web app always wins under contention.
 
-| Service | Memory limit | CPU limit | Measured RAM (idle) |
+| Service | Memory limit | CPU limit | Measured RAM (snapshot) |
 |---|---|---|---|
-| web app – web | 512 MB | – | ~120 MB |
-| web app – worker | 384 MB | – | ~170 MB |
-| Matrix homeserver | 512 MB | – | ~180 MB |
-| messaging bridge | 384 MB | – | ~70 MB |
-| camera – motionEye | 400 MB | 1.0 CPU, low weight | ~135 MB (≈ 6 % of one core) |
-| camera – control (PWA) | 96 MB | 0.25 CPU | ~20 MB |
-| camera – audio | 64 MB | 0.25 CPU | ~1 MB |
-| camera – janitor | 32 MB | 0.1 CPU | ~2 MB |
+| web app – web | 512 MB | – | 98.5 MiB |
+| web app – worker | 384 MB | – | 167.2 MiB |
+| Matrix homeserver | 512 MB | – | 184.9 MiB |
+| messaging bridge | 384 MB | – | 72.4 MiB |
+| camera – motionEye | 400 MB | 1.0 CPU, low weight | 267.2 MiB (6.24 % CPU) |
+| camera – control (PWA) | 96 MB | 0.25 CPU | 44.3 MiB |
+| camera – audio | 64 MB | 0.25 CPU | 32.0 MiB |
+| camera – janitor | 32 MB | 0.1 CPU | 0.8 MiB |
 
 Container logs of the web app and camera are capped too (`json-file`, 5–10 MB × 2–3 files).
+
+## Measured state
+
+One snapshot, taken on 2026-12-10 at 13:23 UTC, about two hours after a host reboot. Every number in this README's tables comes from these read-only commands on the server:
+
+| What | Value | Command |
+|---|---|---|
+| Host up since | 2026-12-10 11:29 UTC | `uptime -s` |
+| Load average (1 / 5 / 15 min) | 0.08 / 0.20 / 0.16 | `uptime` |
+| RAM | 1141 MiB used, 2133 MiB available, out of 3275 MiB; swap unused | `free -m` |
+| Per-container RAM and CPU | see [Resource limits](#resource-limits) | `docker stats --no-stream` |
+| Camera containers | 4 running, `RestartCount` 0, motionEye `healthy` | `docker inspect` |
+| Camera recordings | 75 clips, 656 MB (7-day / 10 GB retention) | `find media -name '*.mp4' \| wc -l`, `du -sh media` |
+| Watchdog interventions | 2 restarts (PID counter at 150/200 on 2026-11-28, 151/200 on 2026-12-04) and 1 restart deferred because a clip was being written | `grep` in `watchdog.log` (first entry 2026-11-28) |
+
+Both restarts were preventive: the PID counter reached the 75 % threshold about six days apart, before the 200 limit that caused the original outage. No restart was triggered by an unresponsive API or by memory.
+
+The watchdog logs its actions, not availability, so there is **no uptime percentage yet**. Measuring it (probe results written to a time series) is on the to-do list.
 
 ## Reliability
 

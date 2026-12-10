@@ -14,7 +14,7 @@ Ce dépôt est une vitrine publique. Il contient la configuration nettoyée de l
 | Système | Ubuntu Server 26.04 LTS, sans interface graphique (écran ouvert ou fermé, rétroéclairage éteint) |
 | Exécution | Docker 29 + Compose, un projet Compose par groupe de services |
 | Réseau | Tailscale (maillage WireGuard) + `tailscale serve` pour le HTTPS |
-| Charge habituelle | charge moyenne ≈ 0,1 ; ~1,1 Go de RAM utilisés sur 3,2 Go disponibles |
+| Charge (relevé ci-dessous) | charge moyenne 0,08 / 0,20 / 0,16 ; 1141 Mio de RAM utilisés sur 3275 Mio |
 
 ## Services
 
@@ -41,18 +41,36 @@ Contrepartie : il faut que Tailscale tourne sur l'appareil pour ouvrir les appli
 
 Tout partage 4 Go de RAM, donc chaque conteneur a un plafond mémoire strict (`mem_limit` = `memswap_limit` : pas de swap au-delà). La caméra, le service le plus gourmand en CPU et le moins prioritaire, a en plus des plafonds CPU et un poids `cpu_shares` bas : l'application web passe toujours en premier en cas de contention.
 
-| Service | Limite mémoire | Limite CPU | RAM mesurée (au repos) |
+| Service | Limite mémoire | Limite CPU | RAM mesurée (relevé) |
 |---|---|---|---|
-| appli web – web | 512 Mo | – | ~120 Mo |
-| appli web – worker | 384 Mo | – | ~170 Mo |
-| serveur Matrix | 512 Mo | – | ~180 Mo |
-| pont de messagerie | 384 Mo | – | ~70 Mo |
-| caméra – motionEye | 400 Mo | 1,0 CPU, poids bas | ~135 Mo (≈ 6 % d'un cœur) |
-| caméra – control (PWA) | 96 Mo | 0,25 CPU | ~20 Mo |
-| caméra – audio | 64 Mo | 0,25 CPU | ~1 Mo |
-| caméra – janitor | 32 Mo | 0,1 CPU | ~2 Mo |
+| appli web – web | 512 Mo | – | 98,5 Mio |
+| appli web – worker | 384 Mo | – | 167,2 Mio |
+| serveur Matrix | 512 Mo | – | 184,9 Mio |
+| pont de messagerie | 384 Mo | – | 72,4 Mio |
+| caméra – motionEye | 400 Mo | 1,0 CPU, poids bas | 267,2 Mio (6,24 % CPU) |
+| caméra – control (PWA) | 96 Mo | 0,25 CPU | 44,3 Mio |
+| caméra – audio | 64 Mo | 0,25 CPU | 32,0 Mio |
+| caméra – janitor | 32 Mo | 0,1 CPU | 0,8 Mio |
 
 Les journaux des conteneurs de l'appli web et de la caméra sont plafonnés aussi (`json-file`, 5 à 10 Mo × 2 à 3 fichiers).
+
+## État mesuré
+
+Un relevé, pris le 2026-12-10 à 13:23 UTC, environ deux heures après un redémarrage de la machine. Tous les chiffres des tableaux de ce README viennent de ces commandes en lecture seule sur le serveur :
+
+| Quoi | Valeur | Commande |
+|---|---|---|
+| Machine démarrée depuis | 2026-12-10 11:29 UTC | `uptime -s` |
+| Charge moyenne (1 / 5 / 15 min) | 0,08 / 0,20 / 0,16 | `uptime` |
+| RAM | 1141 Mio utilisés, 2133 Mio disponibles, sur 3275 Mio ; swap inutilisé | `free -m` |
+| RAM et CPU par conteneur | voir [Limites de ressources](#limites-de-ressources) | `docker stats --no-stream` |
+| Conteneurs de la caméra | 4 en marche, `RestartCount` 0, motionEye `healthy` | `docker inspect` |
+| Enregistrements | 75 vidéos, 656 Mo (rétention 7 jours / 10 Go) | `find media -name '*.mp4' \| wc -l`, `du -sh media` |
+| Interventions du watchdog | 2 redémarrages (compteur de PID à 150/200 le 2026-11-28, 151/200 le 2026-12-04) et 1 redémarrage reporté car une vidéo était en cours d'écriture | `grep` dans `watchdog.log` (première entrée le 2026-11-28) |
+
+Les deux redémarrages étaient préventifs : le compteur de PID a atteint le seuil de 75 % à environ six jours d'intervalle, avant la limite de 200 qui avait causé la panne d'origine. Aucun redémarrage n'a été déclenché par une API muette ou par la mémoire.
+
+Le watchdog journalise ses actions, pas la disponibilité : il n'y a **pas encore de pourcentage d'uptime**. Le mesurer (résultats des sondes enregistrés en série temporelle) est sur la liste des choses à faire.
 
 ## Fiabilité
 
