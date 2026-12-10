@@ -2,7 +2,7 @@
 
 [English](README.md) · **Français**
 
-Un portable recyclé devenu un petit serveur maison allumé en permanence. Il héberge mon application web personnelle, un serveur de messagerie Matrix avec un pont vers une messagerie, et une caméra à détection de mouvement. Chaque service tourne dans Docker avec des limites de ressources strictes et n'est accessible **que via Tailscale** : aucun port n'est ouvert sur Internet.
+Un portable recyclé devenu un petit serveur maison allumé en permanence. Il héberge mon application web personnelle, un serveur de messagerie Matrix avec un pont vers une messagerie, et une caméra à détection de mouvement. Chacun de ces services tourne dans Docker avec des limites de ressources strictes et n'est accessible **que via Tailscale**, sans redirection de port sur la box. La machine fait aussi tourner un autre projet privé, hors de cette vitrine, volontairement publié sur Internet par Tailscale Funnel (voir [État mesuré](#état-mesuré)).
 
 Ce dépôt est une vitrine publique. Il contient la configuration nettoyée de la caméra et des réglages de fiabilité de la machine. Noms de machine, de réseau, d'utilisateur et secrets sont remplacés par des exemples génériques.
 
@@ -26,11 +26,11 @@ Ce dépôt est une vitrine publique. Il contient la configuration nettoyée de l
 
 Le schéma d'architecture (Mermaid) est dans la [version anglaise](README.md#architecture).
 
-Tous les ports publiés par les conteneurs écoutent sur `127.0.0.1`. La seule entrée est `tailscale serve`, qui termine le HTTPS avec un certificat valide pour le nom de la machine sur le tailnet et relaie vers localhost.
+Tous les ports publiés par les conteneurs écoutent sur `127.0.0.1`. On n'accède aux services de ce dépôt que par `tailscale serve` (tailnet uniquement), qui termine le HTTPS avec un certificat valide pour le nom de la machine sur le tailnet et relaie vers localhost.
 
 ## Accès privé par Tailscale (pourquoi pas de redirection de port)
 
-- **Aucune surface d'attaque sur Internet.** Rien n'écoute sur l'IP publique : rien à scanner, à forcer ni à exploiter. Seuls mes appareils connectés au tailnet peuvent même ouvrir une connexion.
+- **Aucune surface d'attaque sur Internet pour ces services.** Aucun n'écoute sur l'IP publique : rien à scanner, à forcer ni à exploiter. Seuls mes appareils connectés au tailnet peuvent même ouvrir une connexion vers eux.
 - **Fonctionne derrière n'importe quel réseau.** Les connexions domestiques sont souvent derrière du CGNAT ou une box non configurable. Tailscale traverse le NAT, donc il n'y a ni règle de box ni DNS dynamique à entretenir.
 - **Un vrai HTTPS sans rien exposer.** `tailscale serve` fournit des certificats pour les noms `*.ts.net`, indispensables aux PWA sur mobile (service worker, notifications push).
 - **Accès lié à l'identité.** L'accès suit mes appareils Tailscale, et chaque application garde en plus sa propre connexion.
@@ -63,6 +63,7 @@ Un relevé, pris le 2026-12-10 à 13:23 UTC, environ deux heures après un redé
 | Machine démarrée depuis | 2026-12-10 11:29 UTC | `uptime -s` |
 | Charge moyenne (1 / 5 / 15 min) | 0,08 / 0,20 / 0,16 | `uptime` |
 | RAM | 1141 Mio utilisés, 2133 Mio disponibles, sur 3275 Mio ; swap inutilisé | `free -m` |
+| Conteneurs en marche | 11 : les 8 du tableau ci-dessous, plus 3 d'un projet privé non décrit ici (son sidecar Tailscale est publié par Funnel, volontairement) | `docker ps`, `tailscale funnel status` |
 | RAM et CPU par conteneur | voir [Limites de ressources](#limites-de-ressources) | `docker stats --no-stream` |
 | Conteneurs de la caméra | 4 en marche, `RestartCount` 0, motionEye `healthy` | `docker inspect` |
 | Enregistrements | 75 vidéos, 656 Mo (rétention 7 jours / 10 Go) | `find media -name '*.mp4' \| wc -l`, `du -sh media` |

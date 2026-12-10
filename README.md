@@ -2,7 +2,7 @@
 
 **English** · [Français](README.fr.md)
 
-A recycled laptop turned into a small, always-on home server. It hosts my personal web app, a Matrix chat server with a messaging bridge, and a motion-detection camera. Every service runs in Docker with strict resource limits and is reachable **only through Tailscale**: no port is open to the Internet.
+A recycled laptop turned into a small, always-on home server. It hosts my personal web app, a Matrix chat server with a messaging bridge, and a motion-detection camera. Each of these services runs in Docker with strict resource limits and is reachable **only through Tailscale**, with no port forwarding on the router. The host also runs one more private project, outside this showcase, that is deliberately published on the Internet through Tailscale Funnel (see [Measured state](#measured-state)).
 
 This repository is a public showcase. It contains the sanitized configuration of the camera stack and of the host's reliability settings. Hostnames, network names, user names and secrets are replaced with generic examples.
 
@@ -75,11 +75,11 @@ flowchart LR
   push --> phone
 ```
 
-All published container ports are bound to `127.0.0.1`. The only way in is `tailscale serve`, which terminates HTTPS with a valid certificate for the machine's tailnet name and forwards to localhost.
+All published container ports are bound to `127.0.0.1`. The services in this repository are reached only through `tailscale serve` (tailnet-only), which terminates HTTPS with a valid certificate for the machine's tailnet name and forwards to localhost.
 
 ## Private access with Tailscale (why no port forwarding)
 
-- **No attack surface on the Internet.** Nothing listens on the public IP, so there is nothing to scan, brute-force or exploit. Only devices signed in to my tailnet can even open a TCP connection.
+- **No Internet attack surface for these services.** None of them listens on the public IP, so there is nothing to scan, brute-force or exploit. Only devices signed in to my tailnet can even open a TCP connection to them.
 - **Works behind any network.** Home connections are often behind CGNAT or a router I can't configure. Tailscale traverses NAT, so there is no router configuration and no dynamic DNS to maintain.
 - **Real HTTPS without exposing anything.** `tailscale serve` provides certificates for `*.ts.net` names, which mobile browsers and PWAs need (service workers, push notifications).
 - **Identity-based access.** Access follows my Tailscale devices, and every app still has its own login on top.
@@ -112,6 +112,7 @@ One snapshot, taken on 2026-12-10 at 13:23 UTC, about two hours after a host reb
 | Host up since | 2026-12-10 11:29 UTC | `uptime -s` |
 | Load average (1 / 5 / 15 min) | 0.08 / 0.20 / 0.16 | `uptime` |
 | RAM | 1141 MiB used, 2133 MiB available, out of 3275 MiB; swap unused | `free -m` |
+| Containers running | 11: the 8 in the table below, plus 3 of a private project not covered here (its Tailscale sidecar is published through Funnel, on purpose) | `docker ps`, `tailscale funnel status` |
 | Per-container RAM and CPU | see [Resource limits](#resource-limits) | `docker stats --no-stream` |
 | Camera containers | 4 running, `RestartCount` 0, motionEye `healthy` | `docker inspect` |
 | Camera recordings | 75 clips, 656 MB (7-day / 10 GB retention) | `find media -name '*.mp4' \| wc -l`, `du -sh media` |
