@@ -31,6 +31,7 @@ Tous les ports publiés par les conteneurs écoutent sur `127.0.0.1`. On n'accè
 ## Accès privé par Tailscale (pourquoi pas de redirection de port)
 
 - **Aucune surface d'attaque sur Internet pour ces services.** Aucun n'écoute sur l'IP publique : rien à scanner, à forcer ni à exploiter. Seuls mes appareils connectés au tailnet peuvent même ouvrir une connexion vers eux.
+- **Pare-feu de la machine en seconde barrière.** ufw refuse par défaut tout le trafic entrant. Sa seule exception est SSH (22/tcp) sur l'interface `tailscale0`, en IPv4 et en IPv6 : SSH n'est donc joignable ni depuis le réseau local ni depuis Internet, alors même que la machine a des adresses IPv6 publiques (`sudo ufw status verbose`, 2026-12-10).
 - **Fonctionne derrière n'importe quel réseau.** Les connexions domestiques sont souvent derrière du CGNAT ou une box non configurable. Tailscale traverse le NAT, donc il n'y a ni règle de box ni DNS dynamique à entretenir.
 - **Un vrai HTTPS sans rien exposer.** `tailscale serve` fournit des certificats pour les noms `*.ts.net`, indispensables aux PWA sur mobile (service worker, notifications push).
 - **Accès lié à l'identité.** L'accès suit mes appareils Tailscale, et chaque application garde en plus sa propre connexion.

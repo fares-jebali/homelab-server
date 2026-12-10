@@ -80,6 +80,7 @@ All published container ports are bound to `127.0.0.1`. The services in this rep
 ## Private access with Tailscale (why no port forwarding)
 
 - **No Internet attack surface for these services.** None of them listens on the public IP, so there is nothing to scan, brute-force or exploit. Only devices signed in to my tailnet can even open a TCP connection to them.
+- **Host firewall as a second layer.** ufw denies all inbound traffic by default. Its only allow rule is SSH (22/tcp) on the `tailscale0` interface, for IPv4 and IPv6, so SSH can't be reached from the LAN or the Internet either, even though the host has public IPv6 addresses (`sudo ufw status verbose`, 2026-12-10).
 - **Works behind any network.** Home connections are often behind CGNAT or a router I can't configure. Tailscale traverses NAT, so there is no router configuration and no dynamic DNS to maintain.
 - **Real HTTPS without exposing anything.** `tailscale serve` provides certificates for `*.ts.net` names, which mobile browsers and PWAs need (service workers, push notifications).
 - **Identity-based access.** Access follows my Tailscale devices, and every app still has its own login on top.
