@@ -20,7 +20,7 @@ Ce dépôt est une vitrine publique. Il contient la configuration nettoyée de l
 
 | Service | Rôle | Technologies |
 |---|---|---|
-| **Application web perso** | PWA d'organisation des études qui regroupe plusieurs sources dans un seul planning ([code source](https://github.com/faressjebali/tandhim)) | Next.js, SQLite, worker en arrière-plan |
+| **Application web perso** | PWA d'organisation des études qui regroupe plusieurs sources dans un seul planning ([code source](https://github.com/fares-jebali/tandhim)) | Next.js, SQLite, worker en arrière-plan |
 | **Serveur Matrix** | Serveur de messagerie auto-hébergé, avec un pont vers une messagerie | tuwunel (serveur Matrix en Rust), pont mautrix |
 | **Caméra à détection de mouvement** | Vue en direct, alertes en notifications push, courtes vidéos avec le son | motionEye, PWA Python maison, ffmpeg |
 
