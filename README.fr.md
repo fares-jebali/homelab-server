@@ -2,7 +2,7 @@
 
 [English](README.md) · **Français**
 
-Un portable recyclé devenu un petit serveur maison allumé en permanence. Il héberge mon application web personnelle, un serveur de messagerie Matrix avec un pont vers une messagerie, et une caméra à détection de mouvement. Chacun de ces services tourne dans Docker avec des limites de ressources strictes et n'est accessible **que via Tailscale**, sans redirection de port sur la box. La machine fait aussi tourner un autre projet privé, hors de cette vitrine, volontairement publié sur Internet par Tailscale Funnel (voir [État mesuré](#état-mesuré)).
+Un portable recyclé devenu un petit serveur maison allumé en permanence. Il héberge mon application web personnelle, un serveur de messagerie Matrix avec un pont vers une messagerie, et une caméra à détection de mouvement. Chacun de ces services tourne dans Docker avec des limites de ressources strictes et n'est accessible **que via Tailscale**, sans redirection de port sur la box. La machine fait aussi tourner [job-search-portal](https://github.com/idrissrb/job-search-portal), un portail d'offres d'emploi public dont le code est dans son propre dépôt ; c'est le seul service volontairement publié sur Internet, par Tailscale Funnel (voir [État mesuré](#état-mesuré)).
 
 Ce dépôt est une vitrine publique. Il contient la configuration nettoyée de la caméra et des réglages de fiabilité de la machine. Noms de machine, de réseau, d'utilisateur et secrets sont remplacés par des exemples génériques.
 
@@ -64,7 +64,7 @@ Un relevé, pris le 2026-12-10 à 13:23 UTC, environ deux heures après un redé
 | Machine démarrée depuis | 2026-12-10 11:29 UTC | `uptime -s` |
 | Charge moyenne (1 / 5 / 15 min) | 0,08 / 0,20 / 0,16 | `uptime` |
 | RAM | 1141 Mio utilisés, 2133 Mio disponibles, sur 3275 Mio ; swap inutilisé | `free -m` |
-| Conteneurs en marche | 11 : les 8 du tableau ci-dessous, plus 3 d'un projet privé non décrit ici (son sidecar Tailscale est publié par Funnel, volontairement) | `docker ps`, `tailscale funnel status` |
+| Conteneurs en marche | 11 : les 8 du tableau ci-dessous, plus 3 pour [job-search-portal](https://github.com/idrissrb/job-search-portal), décrit dans son propre dépôt (son sidecar Tailscale est publié par Funnel, volontairement) | `docker ps`, `tailscale funnel status` |
 | RAM et CPU par conteneur | voir [Limites de ressources](#limites-de-ressources) | `docker stats --no-stream` |
 | Conteneurs de la caméra | 4 en marche, `RestartCount` 0, motionEye `healthy` | `docker inspect` |
 | Enregistrements | 75 vidéos, 656 Mo (rétention 7 jours / 10 Go) | `find media -name '*.mp4' \| wc -l`, `du -sh media` |
