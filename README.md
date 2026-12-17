@@ -20,7 +20,7 @@ This repository is a public showcase. It contains the sanitized configuration of
 
 | Service | What it does | Stack |
 |---|---|---|
-| **Personal web app** | Study planner PWA that aggregates several sources into one schedule ([source code](https://github.com/faressjebali/tandhim)) | Next.js, SQLite, background worker |
+| **Personal web app** | Study planner PWA that aggregates several sources into one schedule ([source code](https://github.com/fares-jebali/tandhim)) | Next.js, SQLite, background worker |
 | **Matrix server** | Self-hosted chat homeserver, plus a bridge to a messaging service | tuwunel (Rust Matrix homeserver), mautrix bridge |
 | **Motion-detection camera** | Live view, motion alerts as push notifications, short clips with audio | motionEye, custom Python PWA, ffmpeg |
 
